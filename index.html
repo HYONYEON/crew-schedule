@@ -93,6 +93,12 @@
   .modebtn{margin-top:12px;border:2px solid var(--orange);background:#fff;color:var(--orange-d);border-radius:10px;padding:9px 14px;font-size:14px;font-weight:700;cursor:pointer}
   .modebtn.on{background:var(--orange);color:#fff}
   .modehint{display:block;font-size:12px;color:var(--muted);margin-top:6px}
+  .fix{font-size:10px;font-weight:700;line-height:1.25;border-radius:4px;padding:2px 4px;color:#fff;overflow:hidden;word-break:keep-all;text-align:center}
+  .fix.s0{background:#7C3AED} .fix.s1{background:#0EA5E9}
+  .cell.fixed{background:#F5F3FF} .cell{min-width:0}
+  .fixline{font-size:13px;margin:0 0 10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .fixline .fix{font-size:12px;padding:3px 8px}
+  .days a.fx{border-color:#C4B5FD}
   .cell.pick{background:#FFEDD5;outline:2px solid var(--orange);outline-offset:-2px;z-index:1}
   .cell.pick .d::after{content:' ✓';color:var(--orange-d)}
   .multi .dow div{cursor:pointer} .multi .dow div:hover{background:#FEF3C7}
@@ -139,6 +145,7 @@
         <li><b>퍼플 유니버스</b>는 5명 전원 참석</li>
         <li><b>신소윤</b> 님은 조성민 대표님 촬영 일정 페이지에서 제외</li>
         <li><b>최진영</b> 님은 에이프라임 촬영 일정 페이지에서 제외</li>
+        <li><span class="fix s0" style="display:inline-block">A-prime 확정</span> <span class="fix s1" style="display:inline-block">조성민 확정</span> 표시는 그 페이지에서 촬영이 확정된 날</li>
       </ul>
     </div>
     <div class="best" id="best"></div>
@@ -169,6 +176,33 @@ const PROJECTS = [
   {name:'A-prime', exclude:['최진영']},
   {name:'조성민 대표님', exclude:['신소윤']}
 ];
+
+// 다른 두 페이지에서 '확정'된 촬영일(2026-12-03): A-prime·조성민 대표님 사이트의 확정 목록을 읽어 달력에 표시(미팅은 뺌). 읽기만 함
+const FIX_SRC = [
+  {name:'A-prime', api:'https://script.google.com/macros/s/AKfycbwlpUoYdEqXXC9el-eQ_TM4ANReEfFc1MS-UI4pcmZ7zze-ZngGthLJOzAhZNLWQr3u/exec'},
+  {name:'조성민 대표님', short:'조성민', api:'https://script.google.com/macros/s/AKfycbw5_MjkVB5AyVJHB2pyxwge5HqLCsvpqgSKpwrkJ0d_H2XC1rrPOy4ox59LK7E53ozwRQ/exec'}
+];
+let FIXED = {};   // 날짜 → [{i(출처 번호), name, types[]}]
+const fixRaw = [null, null];
+const escH = v => String(v==null?'':v).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function loadFixed(){
+  await Promise.all(FIX_SRC.map(async (src, i) => {
+    try{
+      const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
+      const j = await fetch(`${src.api}?t=${Date.now()}`, {cache:'no-store', signal:ctl.signal}).then(r=>r.json()).finally(() => clearTimeout(timer));
+      if(j.ok && Array.isArray(j.confirmed)) fixRaw[i] = j.confirmed;   // 못 읽으면 지난번 것 그대로
+    }catch(_){}
+  }));
+  const f = {};
+  fixRaw.forEach((list, i) => (list||[]).forEach(c => {
+    if(!c || !/^\d{4}-\d{2}-\d{2}$/.test(c.date||'') || String(c.type||'').includes('미팅')) return;
+    const day = f[c.date] = f[c.date] || [];
+    let e = day.find(x=>x.i===i); if(!e){ e = {i, name:FIX_SRC[i].name, types:[]}; day.push(e); }
+    const t = String(c.type||'').trim(); if(t && !e.types.includes(t)) e.types.push(t);
+  }));
+  FIXED = f; render();
+}
+const fixBadges = (d, full) => (FIXED[d]||[]).map(e => `<span class="fix s${e.i}" title="${escH(e.name)} 촬영 확정${e.types.length?' · '+escH(e.types.join(', ')):''}">${escH(full ? e.name : (FIX_SRC[e.i].short || e.name))} 확정${full && e.types.length ? ' · '+escH(e.types.join(', ')) : ''}</span>`).join('');
 
 let DATA = {config:{}, members:[], availability:[]};
 let me = null, selDate = null, project = PROJECTS[0].name;
@@ -310,10 +344,11 @@ function render(){
     for(let d=1; d<=days; d++){
       const key = ymd(y,m,d), w = (first+d-1)%7; allDates.push(key);
       const s = statsFor(key), tot = s.total||1;
-      const cls = ['cell', w===0?'sun':'', w===6?'sat':'', HOLIDAYS[key]?'hol':'', key<todayStr?'past':'', (!multi && key===selDate)?'sel':'', (multi && picked.has(key))?'pick':''].join(' ');
+      const cls = ['cell', w===0?'sun':'', w===6?'sat':'', HOLIDAYS[key]?'hol':'', key<todayStr?'past':'', (!multi && key===selDate)?'sel':'', (multi && picked.has(key))?'pick':'', FIXED[key]?'fixed':''].join(' ');
       const mine = mineMap[key] ? `<span class="mine ${ST_CLS[mineMap[key]]}">${mineMap[key]}</span>` : '';
       html += `<div class="${cls}" data-date="${key}">
         <span class="d">${d}</span>${HOLIDAYS[key]?`<span class="hname">${HOLIDAYS[key]}</span>`:''}${mine}
+        ${fixBadges(key)}
         ${s['가능'].length||s['미정'].length ? `<span class="c">가능 <b>${s['가능'].length}</b>/${s.total}</span>`:''}
         <div class="bar"><i class="o" style="width:${s['가능'].length/tot*100}%"></i><i class="m" style="width:${s['미정'].length/tot*100}%"></i></div>
       </div>`;
@@ -328,7 +363,7 @@ function render(){
   const chipOf = x => {
     const dt=new Date(x.k+'T00:00:00');
     const miss = x.s['가능'].length<total ? `<i>${pm.map(m=>m.name).filter(n=>!x.s['가능'].includes(n)).join('·')} 빠짐</i>` : '';
-    return `<a href="#" data-jump="${x.k}">${dt.getMonth()+1}/${dt.getDate()} (${DOW[dt.getDay()]})${x.s['미정'].length?`<small>미정 ${x.s['미정'].length}</small>`:''}${miss}</a>`;
+    return `<a href="#" data-jump="${x.k}"${FIXED[x.k]?` class="fx" title="${escH(FIXED[x.k].map(e=>e.name).join('·'))} 촬영이 확정된 날"`:''}>${FIXED[x.k]?'📌 ':''}${dt.getMonth()+1}/${dt.getDate()} (${DOW[dt.getDay()]})${x.s['미정'].length?`<small>미정 ${x.s['미정'].length}</small>`:''}${miss}</a>`;
   };
   const tiers = total ? [total, total-1, total-2].filter(n=>n>0) : [];
   const tabs = `<div class="ptabs">${PROJECTS.map(p=>`<button class="${p.name===project?'on':''}" data-project="${p.name}">${p.name}<span>${membersOf(p.name).length}명</span></button>`).join('')}</div>
@@ -370,6 +405,7 @@ function renderDetail(){
     <h3>${dt.getMonth()+1}월 ${dt.getDate()}일 (${DOW[dt.getDay()]})${HOLIDAYS[selDate]?` <span class="hname" style="font-size:12px">${HOLIDAYS[selDate]}</span>`:''}
       ${s.total && s['가능'].length===s.total ? '<span class="n" style="background:var(--ok);color:#fff;border-radius:999px;padding:2px 10px;font-size:12px">✓ 전원 가능</span>' : ''}
       <button class="btn" id="closeDetail" style="margin-left:auto;background:#fff;color:var(--muted);border-color:var(--line)">닫기</button></h3>
+    ${FIXED[selDate] ? `<div class="fixline"><b>촬영 확정</b>${fixBadges(selDate, true)}</div>` : ''}
     ${me ? `<div class="setbtns">
         <span class="c" style="align-self:center;margin-right:4px"><b style="color:var(--navy)">${me}</b> 님은</span>
         ${['가능','미정'].map(st=>`<button class="${ST_CLS[st]} ${mine===st?'on':''}" data-set="${st}">${st}</button>`).join('')}
@@ -385,7 +421,7 @@ function renderDetail(){
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-project],[data-name],[data-date],[data-set],[data-jump],[data-bulk],[data-clearpick],[data-mpick],[data-dow],#multiToggle,#closeDetail,#reload');
   if(!t) return;
-  if(t.id==='reload'){ load(); return; }
+  if(t.id==='reload'){ load(); loadFixed(); return; }
   if(t.id==='multiToggle'){ multi=!multi; picked.clear(); selDate=null; render(); if(multi && !me) toast('먼저 내 이름을 골라주세요'); return; }
   if(t.dataset.bulk!==undefined){ saveMany([...picked], t.dataset.bulk); return; }
   if(t.dataset.clearpick){ picked.clear(); render(); return; }
@@ -403,8 +439,8 @@ document.addEventListener('click', e => {
   }
 });
 
-load();
-setInterval(()=>load(true), 60000);
+load(); loadFixed();
+setInterval(()=>{ load(true); loadFixed(); }, 60000);
 </script>
 </body>
 </html>
