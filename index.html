@@ -142,9 +142,8 @@
       <div style="font-size:13px;line-height:1.7;color:#334155">촬영팀이 <b>공통으로 가능한 날</b>을 모으는 페이지입니다.<br>A-prime · 조성민 대표님 · 퍼플 유니버스 등<br>모든 프로젝트 촬영일은 이 일정을 기준으로 잡습니다.<br>프로젝트와 상관없이 <b>내가 촬영 가능한 날</b>을 모두 표시해 주세요.</div>
       <div class="label" style="margin-top:12px">프로젝트별 촬영 인원 · 다른 페이지 참고</div>
       <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.7;color:#334155">
-        <li><b>퍼플 유니버스</b>는 5명 전원 참석</li>
+        <li><b>퍼플 유니버스</b>는 촬영팀 전원 참석</li>
         <li><b>신소윤</b> 님은 조성민 대표님 촬영 일정 페이지에서 제외</li>
-        <li><b>최진영</b> 님은 에이프라임 촬영 일정 페이지에서 제외</li>
         <li><span class="fix s0" style="display:inline-block">A-prime 확정</span> <span class="fix s1" style="display:inline-block">조성민 확정</span> 표시는 그 페이지에서 촬영이 확정된 날</li>
       </ul>
     </div>
@@ -173,7 +172,7 @@ const ME_KEY = 'crew_schedule_me', DEMO_KEY = 'crew_schedule_demo', PROJ_KEY = '
 // 프로젝트별 촬영 인원: 촬영팀 전체에서 빠지는 사람만 적음
 const PROJECTS = [
   {name:'퍼플 유니버스', exclude:[]},
-  {name:'A-prime', exclude:['최진영']},
+  {name:'A-prime', exclude:[]},
   {name:'조성민 대표님', exclude:['신소윤']}
 ];
 
@@ -204,6 +203,7 @@ async function loadFixed(){
 }
 const fixBadges = (d, full) => (FIXED[d]||[]).map(e => `<span class="fix s${e.i}" title="${escH(e.name)} 촬영 확정${e.types.length?' · '+escH(e.types.join(', ')):''}">${escH(full ? e.name : (FIX_SRC[e.i].short || e.name))} 확정${full && e.types.length ? ' · '+escH(e.types.join(', ')) : ''}</span>`).join('');
 
+const HIDE_MEMBERS = ['최진영'];   // 촬영 스케줄에서 아예 뺀 분(2026-12-19 대표님) — 구글 시트 명단·기록은 그대로 두고 화면·집계에서만 뺌
 let DATA = {config:{}, members:[], availability:[]};
 let me = null, selDate = null, project = PROJECTS[0].name;
 let multi = false; const picked = new Set();
@@ -220,7 +220,7 @@ function notice(msg){ const n=$('notice'); n.style.display=msg?'block':'none'; n
 // 미리보기 모드: 시트 연결 전, 이 브라우저에만 저장
 const DEMO = {
   config:{startMonth:'2026-11', months:6, title:'촬영팀 공동 스케줄'},
-  members:['구주인','김남영','김효년','신소윤','최진영'].map(name=>({name, group:'촬영팀'}))
+  members:['구주인','김남영','김효년','신소윤'].map(name=>({name, group:'촬영팀'}))
 };
 function demoLoad(){ let av=[]; try{ av = JSON.parse(localStorage.getItem(DEMO_KEY)||'[]'); }catch(_){} return {ok:true, ...DEMO, availability:av}; }
 function demoSave(){ try{ localStorage.setItem(DEMO_KEY, JSON.stringify(DATA.availability)); }catch(_){} return {ok:true}; }
@@ -232,7 +232,7 @@ async function load(silent){
       const r = await fetch(API, {cache:'no-store'});
       const j = await r.json();
       if(!j.ok) throw new Error(j.error||'error');
-      DATA = j; notice('');
+      DATA = j; DATA.members = (j.members||[]).filter(m => !HIDE_MEMBERS.includes(m.name)); DATA.availability = (j.availability||[]).filter(x => !HIDE_MEMBERS.includes(x.name)); notice('');
     }
     const t=new Date(); $('updated').textContent = `업데이트 ${pad(t.getHours())}:${pad(t.getMinutes())}`;
   }catch(e){
